@@ -31,6 +31,15 @@ jobs:
         with:
           tool: cargo-about
 
+      # The runner ships an older Inno Setup that Arke's installer script refuses; we only want
+      # the portable exe, so hide it and the build skips the installer.
+      - name: hide the runner's Inno Setup (portable exe only)
+        shell: pwsh
+        run: |
+          foreach ($p in "${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6") {
+            if (Test-Path $p) { Rename-Item $p "Inno Setup 6 hidden"; Write-Output "hid $p" }
+          }
+
       - name: build the portable exe from source
         shell: bash
         run: |
