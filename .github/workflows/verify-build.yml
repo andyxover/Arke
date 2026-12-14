@@ -1,0 +1,60 @@
+# Independent build of Arke v0.12.3 from its public source, plus a check of the official exe.
+# Builds the portable x64 exe only (no installer), publishes nothing.
+name: verify-build
+
+on:
+  push:
+    branches: [verify-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: check out the v0.12.3 source from the original repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Koimsurai/Arke
+          ref: v0.12.3
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: show the exact commit being built
+        shell: bash
+        run: git log -1 --format='%H %ad %s'
+
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-about
+
+      - name: build the portable exe from source
+        shell: bash
+        run: |
+          cargo xtask build stable --arch x64
+          ls -l dist
+
+      - name: fingerprint our build
+        shell: bash
+        run: sha256sum dist/*.exe | tee our-build.sha256
+
+      - name: check the official exe against GitHub's signed build record
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.12.3 -R Koimsurai/Arke -p arke-0.12.3.exe -D official
+          sha256sum official/arke-0.12.3.exe
+          gh attestation verify official/arke-0.12.3.exe --repo Koimsurai/Arke
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arke-0.12.3-our-build
+          path: |
+            dist/*.exe
+            our-build.sha256
+          if-no-files-found: error
+          retention-days: 30
